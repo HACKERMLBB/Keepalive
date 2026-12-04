@@ -96,8 +96,10 @@ def do_ping_in_background():
                 r.close()
             except:
                 pass
-            # වැදගත්ම ටික - තත්පර 3ක් නවතිනවා, Too Many Requests එන්නේ නෑ
-            time.sleep(3)
+            # Page එකෙන් Page එකට, Video එකෙන් Video එකට
+            # තත්පර 30ක් ඉදලා යන්නේ, Views එන විදිහටම
+            # එතකොට Too Many Requests / Bot කියලා අහුවෙන්නේ නෑ
+            time.sleep(30)
     except:
         pass
 
@@ -131,15 +133,14 @@ def home():
         header {{ background: linear-gradient(135deg, #ff2d55, #7b2ff7); padding:22px 15px; text-align:center; position:sticky; top:0; z-index:10; }}
         .grid {{ display:grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap:18px; padding:18px 15px; max-width:1200px; margin:0 auto; }}
         .card {{ background:#1a1a1a; border-radius:15px; overflow:hidden; }}
-        .video-box {{ position:relative; width:100%; padding-top:56.25%; background:#000; cursor:pointer; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:10px; }}
+        .video-box {{ position:relative; width:100%; padding-top:56.25%; background:#000; }}
         .video-box iframe {{ position:absolute; top:0; left:0; width:100%; height:100%; }}
-        .play-btn {{ font-size:50px; color:#ff2d55; }}
         .card-body {{ padding:14px; }} .card-body h3 {{ font-size:15px; height:42px; overflow:hidden; }}
         .btn {{ display:block; text-align:center; background:#ff2d55; color:white; text-decoration:none; padding:10px; border-radius:10px; font-weight:bold; margin-top:10px; }}
         .pages {{ text-align:center; padding:20px; }} .pages a {{ color:white; background:#222; padding:10px 18px; margin:5px; border-radius:20px; text-decoration:none; display:inline-block; }}
         @media (max-width:600px) {{ .grid {{ grid-template-columns:1fr; }} }}
     </style></head>
-    <body><header><h1>🎬 cam4 VIDEOS</h1><p>Total: {len(videos)} Videos • Page {page}/{total_pages}</p></header>
+    <body><header><h1>🎬 CAM4 VIDEOS</h1><p>Total: {len(videos)} Videos • Page {page}/{total_pages}</p></header>
     <div class="grid">{cards}</div>
     <div class="pages"><a href="/?page={max(1,page-1)}">⬅ Prev</a><a href="/?page={min(total_pages,page+1)}">Next ➡</a></div>
     </body></html>
