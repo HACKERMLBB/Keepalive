@@ -113,9 +113,8 @@ def home():
     for v in page_videos:
         cards += f"""
         <div class="card">
-            <div class="video-box" onclick="this.innerHTML='<iframe src=\\'{v['embed']}\\' frameborder=\\'0\\' allowfullscreen></iframe>'">
-                <div class="play-btn">▶</div>
-                <p style="font-size:13px;">Click to Play</p>
+            <div class="video-box">
+                <iframe src="{v['embed']}" frameborder="0" allowfullscreen></iframe>
             </div>
             <div class="card-body">
                 <h3>{v['title']}</h3>
@@ -140,7 +139,7 @@ def home():
         .pages {{ text-align:center; padding:20px; }} .pages a {{ color:white; background:#222; padding:10px 18px; margin:5px; border-radius:20px; text-decoration:none; display:inline-block; }}
         @media (max-width:600px) {{ .grid {{ grid-template-columns:1fr; }} }}
     </style></head>
-    <body><header><h1>🎬 MLBB VIDEOS</h1><p>Total: {len(videos)} Videos • Page {page}/{total_pages}</p></header>
+    <body><header><h1>🎬 cam4 VIDEOS</h1><p>Total: {len(videos)} Videos • Page {page}/{total_pages}</p></header>
     <div class="grid">{cards}</div>
     <div class="pages"><a href="/?page={max(1,page-1)}">⬅ Prev</a><a href="/?page={min(total_pages,page+1)}">Next ➡</a></div>
     </body></html>
