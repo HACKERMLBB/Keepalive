@@ -1,14 +1,23 @@
 import os
 import requests
 import threading
-from flask import Flask
+import time
+import random
+from datetime import date
+from flask import Flask, request
 
 app = Flask(__name__)
 
 MIXDROP_EMAIL = os.environ.get("MIXDROP_EMAIL")
 MIXDROP_KEY = os.environ.get("MIXDROP_KEY")
 
+# Cache - පැය 1ක් Videos ටික මතකයේ තියාගන්නවා
+CACHE = {"videos": [], "time": 0}
+
 def get_videos():
+    if time.time() - CACHE["time"] < 3600 and CACHE["videos"]:
+        return CACHE["videos"]
+
     videos = []
     seen = set()
 
@@ -43,30 +52,70 @@ def get_videos():
             page += 1
 
     fetch_all_folders(folder_id=0)
+    CACHE["videos"] = videos
+    CACHE["time"] = time.time()
     return videos
 
-# --- Keepalive එක පිටිපස්සෙන් දුවවන Function එක ---
+# --- 60 Days Inactivity එකට හරියන Active Checker එක ---
 def do_ping_in_background():
     try:
         videos = get_videos()
-        for v in videos:
+        if not videos:
+            return
+
+        total = len(videos)
+        # 20000 / 55 = දවසට 364යි
+        # 10000 / 55 = දවසට 182යි
+        # තනියම ගණන් හදනවා
+        per_day = max(1, total // 55)
+
+        day_num = date.today().toordinal()
+        start = (day_num * per_day) % total
+
+        batch = []
+        for i in range(per_day):
+            batch.append(videos[(start + i) % total])
+
+        random.shuffle(batch)
+
+        for v in batch:
             try:
-                requests.get(v['embed'], timeout=10, headers={'User-Agent': 'Mozilla/5.0'})
+                # HEAD නෙවෙයි, 1KB විතරක් ඇත්තටම ගන්නවා
+                # මේක තමයි Mixdrop එක Activity එකක් විදිහට ගණන් ගන්නේ
+                headers = {
+                    'User-Agent': 'Mozilla/5.0',
+                    'Range': 'bytes=0-1023'
+                }
+                # stream=True නිසා Full Video එක Download වෙන්නේ නෑ
+                r = requests.get(v['embed'], timeout=10, headers=headers, stream=True)
+                # 1KB විතරක් කියවලා වහනවා
+                try:
+                    next(r.iter_content(chunk_size=1024), None)
+                except:
+                    pass
+                r.close()
             except:
                 pass
+            # වැදගත්ම ටික - තත්පර 3ක් නවතිනවා, Too Many Requests එන්නේ නෑ
+            time.sleep(3)
     except:
         pass
 
 @app.route('/')
 def home():
     videos = get_videos()
-    
+    page = int(request.args.get('page', 1))
+    per_page = 12
+    total_pages = max(1, (len(videos) + per_page - 1) // per_page)
+    page_videos = videos[(page-1)*per_page : page*per_page]
+
     cards = ""
-    for v in videos:
+    for v in page_videos:
         cards += f"""
         <div class="card">
-            <div class="video-box">
-                <iframe src="{v['embed']}" frameborder="0" allowfullscreen loading="lazy"></iframe>
+            <div class="video-box" onclick="this.innerHTML='<iframe src=\\'{v['embed']}\\' frameborder=\\'0\\' allowfullscreen></iframe>'">
+                <div class="play-btn">▶</div>
+                <p style="font-size:13px;">Click to Play</p>
             </div>
             <div class="card-body">
                 <h3>{v['title']}</h3>
@@ -76,69 +125,38 @@ def home():
         """
 
     html = f"""
-    <!DOCTYPE html>
-    <html lang="en">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>MLBB Videos</title>
-        <style>
-            * {{ margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI', Arial, sans-serif; }}
-            body {{ background:#0f0f0f; color:white; padding-bottom:50px; }}
-            header {{ background: linear-gradient(135deg, #ff2d55, #7b2ff7); padding:25px 15px; text-align:center; position:sticky; top:0; z-index:10; box-shadow:0 4px 20px rgba(0,0,0,0.5); }}
-            header h1 {{ font-size:24px; letter-spacing:1px; }}
-            header p {{ opacity:0.9; font-size:13px; margin-top:5px; }}
-            .search-box {{ max-width:600px; margin:20px auto; padding:0 15px; }}
-            .search-box input {{ width:100%; padding:14px 18px; border-radius:30px; border:1px solid #333; background:#1e1e1e; color:white; font-size:15px; outline:none; }}
-            .search-box input:focus {{ border-color:#ff2d55; }}
-            .grid {{ display:grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap:20px; padding:0 15px; max-width:1200px; margin:0 auto; }}
-            .card {{ background:#1a1a1a; border-radius:15px; overflow:hidden; border:1px solid #2a2a2a; transition:0.2s; }}
-            .card:active {{ transform:scale(0.98); }}
-            .video-box {{ position:relative; width:100%; padding-top:56.25%; background:#000; }}
-            .video-box iframe {{ position:absolute; top:0; left:0; width:100%; height:100%; }}
-            .card-body {{ padding:14px; }}
-            .card-body h3 {{ font-size:15px; line-height:1.4; height:42px; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; margin-bottom:12px; }}
-            .btn {{ display:block; text-align:center; background:#ff2d55; color:white; text-decoration:none; padding:10px; border-radius:10px; font-weight:bold; font-size:14px; }}
-            .empty {{ text-align:center; padding:50px 20px; color:#888; }}
-            @media (max-width:600px) {{ .grid {{ grid-template-columns:1fr; }} header h1 {{ font-size:20px; }} }}
-        </style>
-    </head>
-    <body>
-        <header>
-            <h1>🎬 MLBB VIDEOS</h1>
-            <p>Total: {len(videos)} Videos • Auto Updated</p>
-        </header>
-        <div class="search-box">
-            <input type="text" id="search" placeholder="🔍 Search video..." onkeyup="filterVideos()">
-        </div>
-        <div class="grid" id="grid">
-            {cards if cards else '<div class="empty">No videos found</div>'}
-        </div>
-        <script>
-            function filterVideos() {{
-                let q = document.getElementById('search').value.toLowerCase();
-                document.querySelectorAll('.card').forEach(c => {{
-                    let t = c.querySelector('h3').innerText.toLowerCase();
-                    c.style.display = t.includes(q) ? '' : 'none';
-                }});
-            }}
-        </script>
-    </body>
-    </html>
+    <!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>MLBB Videos</title>
+    <style>
+        * {{ margin:0; padding:0; box-sizing:border-box; font-family:Arial; }}
+        body {{ background:#0f0f0f; color:white; }}
+        header {{ background: linear-gradient(135deg, #ff2d55, #7b2ff7); padding:22px 15px; text-align:center; position:sticky; top:0; z-index:10; }}
+        .grid {{ display:grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap:18px; padding:18px 15px; max-width:1200px; margin:0 auto; }}
+        .card {{ background:#1a1a1a; border-radius:15px; overflow:hidden; }}
+        .video-box {{ position:relative; width:100%; padding-top:56.25%; background:#000; cursor:pointer; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:10px; }}
+        .video-box iframe {{ position:absolute; top:0; left:0; width:100%; height:100%; }}
+        .play-btn {{ font-size:50px; color:#ff2d55; }}
+        .card-body {{ padding:14px; }} .card-body h3 {{ font-size:15px; height:42px; overflow:hidden; }}
+        .btn {{ display:block; text-align:center; background:#ff2d55; color:white; text-decoration:none; padding:10px; border-radius:10px; font-weight:bold; margin-top:10px; }}
+        .pages {{ text-align:center; padding:20px; }} .pages a {{ color:white; background:#222; padding:10px 18px; margin:5px; border-radius:20px; text-decoration:none; display:inline-block; }}
+        @media (max-width:600px) {{ .grid {{ grid-template-columns:1fr; }} }}
+    </style></head>
+    <body><header><h1>🎬 MLBB VIDEOS</h1><p>Total: {len(videos)} Videos • Page {page}/{total_pages}</p></header>
+    <div class="grid">{cards}</div>
+    <div class="pages"><a href="/?page={max(1,page-1)}">⬅ Prev</a><a href="/?page={min(total_pages,page+1)}">Next ➡</a></div>
+    </body></html>
     """
     return html
 
 @app.route('/keepalive')
 def keepalive():
-    # UptimeRobot එකට ඉක්මනට උත්තර දීලා, පිටිපස්සෙන් Ping කරනවා
     thread = threading.Thread(target=do_ping_in_background)
     thread.start()
-    return "OK - Keepalive Started in Background"
+    return "OK - Active Check Started - Slow Mode"
 
 @app.route('/api/videos')
 def api_videos():
     v = get_videos()
-    return {{"total": len(v), "videos": v}}
+    return {"total": len(v), "videos": v}
 
 if __name__ == '__main__':
     port = int(os.environ.get("PORT", 10000))
